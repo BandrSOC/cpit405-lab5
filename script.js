@@ -447,3 +447,90 @@ const data = [
 
 
 
+const rows = document.querySelector("#player-rows");
+const search = document.querySelector("#search");
+const teamFilter = document.querySelector("#team-filter");
+const themeButton = document.querySelector("#dark-mode-toggle");
+const header = document.querySelector("#player-stats thead");
+const resultCount = document.querySelector("#result-count");
+const columns = ["name", "team", "points", "rebounds", "assists"];
+const maxPoints = Math.max(...data.map(player => player.points));
+let sortKey = null;
+let ascending = true;
+
+for (const team of [...new Set(data.map(player => player.team))].sort()) {
+    teamFilter.add(new Option(team, team));
+}
+
+function normalizeName(name) {
+    return name.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
+}
+
+function renderPlayers() {
+    const query = normalizeName(search.value);
+    const players = data.filter(player =>
+        normalizeName(player.name).includes(query) &&
+        (teamFilter.value === "all" || teamFilter.value === player.team)
+    );
+
+    if (sortKey) {
+        players.sort((a, b) => {
+            const first = a[sortKey];
+            const second = b[sortKey];
+            const comparison = typeof first === "number" ? first - second : first.localeCompare(second);
+            return ascending ? comparison : -comparison;
+        });
+    }
+
+    const fragment = document.createDocumentFragment();
+    for (const player of players) {
+        const row = document.createElement("tr");
+        for (const key of columns) {
+            const cell = document.createElement("td");
+            cell.textContent = player[key];
+            if (key === "points") {
+                cell.className = "points";
+                cell.style.setProperty("--bar-width", (player.points / maxPoints * 100) + "%");
+            }
+            row.append(cell);
+        }
+        fragment.append(row);
+    }
+    if (!players.length) {
+        const cell = fragment.appendChild(document.createElement("tr")).insertCell();
+        cell.colSpan = columns.length;
+        cell.textContent = "No players match. Try another name or team.";
+    }
+    rows.replaceChildren(fragment);
+    resultCount.textContent = players.length + " of " + data.length + " players";
+}
+
+search.addEventListener("input", renderPlayers);
+teamFilter.addEventListener("change", renderPlayers);
+themeButton.addEventListener("click", () => {
+    themeButton.setAttribute("aria-pressed", document.body.classList.toggle("dark-mode"));
+});
+
+// A single listener handles all five sort buttons.
+header.addEventListener("click", event => {
+    const button = event.target.closest("button[data-key]");
+    if (!button) return;
+    const key = button.dataset.key;
+    ascending = key === sortKey ? !ascending : (key === "name" || key === "team");
+    sortKey = key;
+    for (const heading of header.querySelectorAll("th")) heading.removeAttribute("aria-sort");
+    button.closest("th").setAttribute("aria-sort", ascending ? "ascending" : "descending");
+    renderPlayers();
+});
+
+// Delegate hover events so newly filtered and sorted rows work immediately.
+rows.addEventListener("mouseover", event => {
+    const row = event.target.closest("tr");
+    if (row && row.cells.length === columns.length) row.classList.add("highlight");
+});
+rows.addEventListener("mouseout", event => {
+    const row = event.target.closest("tr");
+    if (row && !row.contains(event.relatedTarget)) row.classList.remove("highlight");
+});
+
+renderPlayers();
